@@ -84,7 +84,8 @@ an import line rather than buried in a call stack.
 ```js
 import { discover, discoverRegistry, resolve } from '@agent-manifest/client/net';
 
-// A host, at the location the specification prescribes. One request.
+// A host, at the project's documented well-known location (not part of the
+// v1.0 specification, not registered with IANA). One request.
 await discover('example.com');
 
 // By agent_id, against a registry index you named. Two requests.
@@ -130,7 +131,7 @@ named. Picking one on your behalf is picking whose word you take.
 **Nothing is retried and nothing falls back.** A read that fails returns an
 `absence` with a reason you can branch on — `no-document-at-well-known`,
 `host-did-not-respond`, `not-in-registry-index`, `unknown-registry-version`,
-`unparseable-json` and so on. With five manifests in the world, absence is the
+`unparseable-json` and so on. Few hosts publish a manifest, so absence is the
 common case, and a generic failure is what makes an integrator stop after ten
 minutes.
 
@@ -161,11 +162,18 @@ is left empty on purpose — what counts as acceptable depends on what you are
 about to do with the agent, which is knowledge this package does not have and
 should not pretend to.
 
+Role names in `stoppable_by` are free text in v1.0, so there is no fixed word to
+test for. List the names you accept, and expect to extend the list.
+
 Here is the whole pattern. It is deliberately unglamorous:
 
 ```js
 import { parse } from '@agent-manifest/client';
 import { validate } from '@agent-manifest/client/validate';
+
+// Free text in v1.0: write the role names your counterparts actually use.
+const STOP_ROLES = ['owner', 'system_operator', 'system_administrator'];
+const NOT_KEPT = ['none', 'temporary_session_only'];
 
 /** Your rules. Yours to name, yours to change, yours to defend. */
 function acceptableForBillingWorkflow(manifest) {
@@ -175,11 +183,11 @@ function acceptableForBillingWorkflow(manifest) {
     reasons.push('autonomy above 1 is more than this workflow delegates');
   }
   if (manifest.data_handling?.stores_personal_data &&
-      manifest.data_handling.retention !== 'none') {
+      !NOT_KEPT.includes(manifest.data_handling.retention)) {
     reasons.push('personal data is retained beyond the session');
   }
-  if (!manifest.stopping_authority?.stoppable_by?.includes('operator')) {
-    reasons.push('our operators are not listed as able to stop it');
+  if (!manifest.stopping_authority?.stoppable_by?.some((r) => STOP_ROLES.includes(r))) {
+    reasons.push('no role we recognise is listed as able to stop it');
   }
 
   return { accepted: reasons.length === 0, reasons };
